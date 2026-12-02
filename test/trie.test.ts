@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FileTrieNode, type TrieEntry } from "../src/components/scripts/trie";
+import { findRootFolder } from "../src/components/scripts/root";
+import {
+  FileTrieNode,
+  entryPositionSlug,
+  foldersContainingSlug,
+  sameSlug,
+  type TrieEntry,
+} from "../src/components/scripts/trie";
 
 /** A content index entry: `filePath` is relative to the content folder. */
 const page = (filePath: string, extra: Partial<TrieEntry> = {}): [string, TrieEntry] => {
@@ -113,5 +120,141 @@ describe("the explorer's file tree", () => {
       page("notes/x.md"),
     ]);
     expect(shape(trie)).toEqual(["notes", ["All notes", ["x"]]]);
+  });
+});
+
+describe("foldersContainingSlug", () => {
+  const openSlugs = (trie: FileTrieNode, currentSlug: string, fallbackSlug?: string) =>
+    [...foldersContainingSlug(trie, currentSlug, fallbackSlug)].map((n) => n.slug).sort();
+
+  it("opens a folder holding a page whose permalink drops the folder prefix (#52)", () => {
+    const trie = FileTrieNode.fromEntries([
+      page("View/Groups.md", { slug: "groups" }),
+      page("Other/Note.md"),
+    ]);
+    expect(openSlugs(trie, "groups")).toEqual(["view/index"]);
+    expect(openSlugs(trie, "/groups")).toEqual(["view/index"]);
+  });
+
+  it("opens every ancestor folder for a deeply nested permalink page", () => {
+    const trie = FileTrieNode.fromEntries([
+      page("Docs/View/Sub/Groups.md", { slug: "groups" }),
+      page("Docs/Sibling/Other.md"),
+    ]);
+    expect(openSlugs(trie, "groups")).toEqual([
+      "docs/index",
+      "docs/view/index",
+      "docs/view/sub/index",
+    ]);
+  });
+
+  it("opens the real folder and not a folder matching the permalink's path prefix or index slug", () => {
+    const trie = FileTrieNode.fromEntries([
+      page("Archive/secret.md", { slug: "notes/secret" }),
+      page("Archive/overview.md", { slug: "notes/index" }),
+      page("Notes/other.md"),
+    ]);
+    expect(openSlugs(trie, "notes/secret")).toEqual(["archive/index"]);
+    expect(openSlugs(trie, "notes/index")).toEqual(["archive/index"]);
+    expect(openSlugs(trie, "notes/")).toEqual(["archive/index"]);
+  });
+
+  it("opens folders for a normal nested page, a plain index page, a permalinked index page, or a generated folder page", () => {
+    const trie = FileTrieNode.fromEntries([
+      page("Notes/Daily Notes/2026-11-26.md"),
+      page("Docs/index.md", { title: "Docs" }),
+      page("Docs/View/index.md", { slug: "overview" }),
+      page("Docs/View/item.md"),
+      page("Plain/Sub/child.md"),
+    ]);
+    expect(openSlugs(trie, "notes/daily-notes/2026-11-26")).toEqual([
+      "notes/daily-notes/index",
+      "notes/index",
+    ]);
+    // Plain folder index page without permalink
+    expect(openSlugs(trie, "docs/index")).toEqual(["docs/index"]);
+    expect(openSlugs(trie, "docs/")).toEqual(["docs/index"]);
+    // Folder index page with permalink
+    expect(openSlugs(trie, "overview")).toEqual(["docs/index", "docs/view/index"]);
+    // Generated folder pages (no index.md on Plain or Plain/Sub)
+    expect(openSlugs(trie, "plain/index")).toEqual(["plain/index"]);
+    expect(openSlugs(trie, "/plain/")).toEqual(["plain/index"]);
+    expect(openSlugs(trie, "plain/sub/index")).toEqual(["plain/index", "plain/sub/index"]);
+  });
+
+  it("keeps a folder closed when viewing a sibling page of the same name", () => {
+    const trie = FileTrieNode.fromEntries([page("notes.md"), page("notes/x.md")]);
+    expect(openSlugs(trie, "notes")).toEqual([]);
+    expect(openSlugs(trie, "notes/index")).toEqual(["notes/index"]);
+  });
+
+  it("works on a rootFolder subtree without falsely opening folders on excluded permalinks", () => {
+    const entries = [
+      page("Notes/View/Groups.md", { slug: "groups" }),
+      page("Notes/Sub/a.md"),
+      page("Archive/secret.md", { slug: "notes/sub/secret" }),
+      page("Other/x.md"),
+    ];
+    const sub = findRootFolder(FileTrieNode.fromEntries(entries), "Notes")!;
+    expect(openSlugs(sub, "groups", entryPositionSlug(entries, "groups"))).toEqual([
+      "notes/index",
+      "notes/view/index",
+    ]);
+    expect(openSlugs(sub, "other/x", entryPositionSlug(entries, "other/x"))).toEqual([]);
+    expect(
+      openSlugs(sub, "notes/sub/secret", entryPositionSlug(entries, "notes/sub/secret")),
+    ).toEqual([]);
+  });
+
+  it("falls back cleanly for filtered-out pages (including nested and permalinked ones) without boundary leaks", () => {
+    const entries = [
+      page("Notes/visible.md"),
+      page("Notes/Sub/hidden.md"),
+      page("Notes/secret.md", { slug: "secret-alias" }),
+      page("notes.md"),
+      page("notes-extra.md"),
+      page("Other/a.md"),
+    ];
+    const trie = FileTrieNode.fromEntries(entries);
+    trie.filter(
+      (n) =>
+        n.isFolder ||
+        (n.slugSegment !== "hidden" &&
+          n.slugSegment !== "secret" &&
+          n.slugSegment !== "notes" &&
+          n.slugSegment !== "notes-extra"),
+    );
+
+    expect(
+      openSlugs(trie, "notes/sub/hidden", entryPositionSlug(entries, "notes/sub/hidden")),
+    ).toEqual(["notes/index", "notes/sub/index"]);
+    expect(openSlugs(trie, "secret-alias", entryPositionSlug(entries, "secret-alias"))).toEqual([
+      "notes/index",
+    ]);
+    // Filtered-out sibling `notes.md` and prefix-similar `notes-extra.md` must not open `notes/`
+    expect(openSlugs(trie, "notes", entryPositionSlug(entries, "notes"))).toEqual([]);
+    expect(openSlugs(trie, "notes-extra", entryPositionSlug(entries, "notes-extra"))).toEqual([]);
+  });
+
+  it("opens nothing for an empty slug or the root home page (with or without index.md)", () => {
+    const withIndex = FileTrieNode.fromEntries([
+      page("index.md", { slug: "index" }),
+      page("Notes/a.md"),
+    ]);
+    expect(openSlugs(withIndex, "")).toEqual([]);
+    expect(openSlugs(withIndex, "index")).toEqual([]);
+    expect(openSlugs(withIndex, "/")).toEqual([]);
+
+    const withoutIndex = FileTrieNode.fromEntries([page("Notes/a.md")]);
+    expect(openSlugs(withoutIndex, "index")).toEqual([]);
+    expect(openSlugs(withoutIndex, "/")).toEqual([]);
+  });
+
+  it("sameSlug normalizes leading slashes and trailing /index", () => {
+    expect(sameSlug("groups", "groups")).toBe(true);
+    expect(sameSlug("groups/index", "groups/")).toBe(true);
+    expect(sameSlug("groups", "/groups")).toBe(true);
+    expect(sameSlug("notes", "notes/index")).toBe(false);
+    expect(sameSlug(undefined, "groups")).toBe(false);
   });
 });

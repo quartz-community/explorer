@@ -20,6 +20,7 @@ import {
   scrollPositions,
   takeSavedScrollPositions,
 } from "./scroll";
+import { revealMobileExplorer, setToggleExpanded } from "./mobile";
 
 const defaultFilterFn = (node) => node.slugSegment !== "tags";
 
@@ -379,27 +380,10 @@ async function handleNavOrRender(e) {
     }
 
     for (const explorer of document.getElementsByClassName("explorer")) {
-      const mobileExplorer = explorer.querySelector(".mobile-explorer");
-      if (!mobileExplorer) continue;
-
-      mobileExplorer.classList.remove("hide-until-loaded");
-
-      if (mobileExplorer.checkVisibility && mobileExplorer.checkVisibility()) {
-        explorer.classList.add("collapsed");
-        setToggleExpanded(explorer, false);
-        document.documentElement.classList.remove("mobile-no-scroll");
-      }
+      revealMobileExplorer(explorer, document.documentElement);
     }
   } catch (err) {
     console.error("[Explorer] Fatal error in nav handler:", err);
-  }
-}
-
-// `aria-expanded` belongs on the buttons that open and close the explorer (it
-// isn't allowed on the explorer's plain div).
-function setToggleExpanded(explorer, expanded) {
-  for (const toggle of explorer.querySelectorAll(".explorer-toggle")) {
-    toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
   }
 }
 

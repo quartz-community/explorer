@@ -5,7 +5,7 @@ import { compileSort } from "./sort";
 import { findRootFolder } from "./root";
 import { eventSlug } from "./slug";
 import { folderVaultPath, vaultPath } from "./vaultPath";
-import { FileTrieNode } from "./trie";
+import { FileTrieNode, entryPositionSlug, foldersContainingSlug, sameSlug } from "./trie";
 import {
   STORAGE_KEY,
   folderStartsCollapsed,
@@ -25,7 +25,7 @@ import { revealMobileExplorer, setToggleExpanded } from "./mobile";
 const defaultFilterFn = (node) => node.slugSegment !== "tags";
 
 // Build trie from content index data
-async function buildFileTrie(dataFns, rootFolder) {
+async function buildFileTrie(dataFns, rootFolder, currentSlug) {
   try {
     const data = await fetchData;
 
@@ -42,6 +42,8 @@ async function buildFileTrie(dataFns, rootFolder) {
       console.warn("[Explorer] No content entries found");
       return null;
     }
+
+    const fallbackSlug = entryPositionSlug(entries, currentSlug);
 
     // `rootFolder`: show only that folder's contents
     const trie = findRootFolder(FileTrieNode.fromEntries(entries), rootFolder);
@@ -76,7 +78,10 @@ async function buildFileTrie(dataFns, rootFolder) {
       }
     }
 
-    return processTrie(trie, { sortFn, filterFn, mapFn }, order);
+    return {
+      trie: processTrie(trie, { sortFn, filterFn, mapFn }, order),
+      fallbackSlug,
+    };
   } catch (e) {
     console.error("Error building file trie:", e);
     return null;
@@ -147,6 +152,7 @@ function renderTree(
   folderState,
   pathPrefix = "",
   templates,
+  openFolders = new Set(),
 ) {
   // each explorer has its own templates (several explorers may be on a page)
   const folderTemplate = templates?.folder;
@@ -155,7 +161,6 @@ function renderTree(
   if (!folderTemplate || !fileTemplate) return;
 
   const currentPath = pathPrefix ? pathPrefix + "/" + node.slugSegment : node.slugSegment;
-  const simplifiedCurrentSlug = simplifySlug(currentSlug);
 
   if (node.isFolder) {
     const clone = folderTemplate.content.cloneNode(true);
@@ -192,13 +197,8 @@ function renderTree(
       folderState.folderDefaultState,
     );
 
-    // if this folder is a prefix of the current path we want to open it anyways
-    const simpleFolderPath = simplifySlug(node.slug);
-    const folderIsPrefixOfCurrentSlug =
-      simpleFolderPath &&
-      simpleFolderPath === simplifiedCurrentSlug.slice(0, simpleFolderPath.length);
-
-    if ((!isCollapsed || folderIsPrefixOfCurrentSlug) && folderOuter) {
+    // if this folder holds the current page we want to open it anyways
+    if ((!isCollapsed || openFolders.has(node)) && folderOuter) {
       folderOuter.classList.add("open");
     }
     syncCollapsed(folderContainer);
@@ -214,6 +214,7 @@ function renderTree(
           folderState,
           currentPath,
           templates,
+          openFolders,
         );
       }
     }
@@ -228,7 +229,7 @@ function renderTree(
       if (path) link.dataset.path = path;
       const linkText = link.querySelector(".nav-file-title-content") ?? link;
       linkText.textContent = node.displayName || node.slugSegment;
-      if (node.data.slug === currentSlug) {
+      if (sameSlug(node.data.slug, currentSlug)) {
         link.classList.add("active", "is-active");
       }
     }
@@ -280,7 +281,8 @@ async function handleNavOrRender(e) {
       };
 
       // Build and render the tree
-      const trie = await buildFileTrie(dataFns, explorer.dataset.rootFolder);
+      const built = await buildFileTrie(dataFns, explorer.dataset.rootFolder, currentSlug);
+      const trie = built?.trie;
 
       // Check if another nav event started while we were fetching
       if (thisGeneration === currentRenderGeneration) {
@@ -288,9 +290,19 @@ async function handleNavOrRender(e) {
           // Clear again before rendering to ensure clean state
           const end = clearList(explorerUl);
 
+          const openFolders = foldersContainingSlug(trie, currentSlug, built.fallbackSlug);
           const tree = document.createDocumentFragment();
           for (const child of trie.children) {
-            renderTree(child, tree, currentSlug, folderBehavior, folderState, "", templates);
+            renderTree(
+              child,
+              tree,
+              currentSlug,
+              folderBehavior,
+              folderState,
+              "",
+              templates,
+              openFolders,
+            );
           }
           end.before(tree);
         } else {

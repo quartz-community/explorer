@@ -1,4 +1,9 @@
-import { slugifyFilePath, type FilePath } from "@quartz-community/utils/path";
+import {
+  simplifySlug,
+  slugifyFilePath,
+  type FilePath,
+  type FullSlug,
+} from "@quartz-community/utils/path";
 
 /** The parts of a content index entry the explorer's tree uses. */
 export interface TrieEntry {
@@ -106,4 +111,90 @@ export class FileTrieNode {
     entries.forEach(([, entry]) => trie.add(entry));
     return trie;
   }
+}
+
+function matchesSlug(
+  candidate: string | undefined,
+  currentSlug: string,
+  simplifiedCurrent: string,
+): boolean {
+  if (!candidate) return false;
+  if (candidate === currentSlug) return true;
+  return simplifySlug(candidate as FullSlug) === simplifiedCurrent;
+}
+
+/** Whether two slugs refer to the same page (exact match or equal after `simplifySlug`). */
+export function sameSlug(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return simplifySlug(a as FullSlug) === simplifySlug(b as FullSlug);
+}
+
+/**
+ * The file-path position slug for `currentSlug` from the raw content index entries, or
+ * `currentSlug` itself when no entry matches (e.g. a generated folder page). Used as the
+ * prefix-fallback path when a page is excluded from a `rootFolder` or filtered trie.
+ */
+export function entryPositionSlug(
+  entries: Array<[string, TrieEntry]>,
+  currentSlug: string,
+): string {
+  if (!currentSlug) return currentSlug;
+  const simplifiedCurrent = simplifySlug(currentSlug as FullSlug);
+  for (const [, entry] of entries) {
+    if (matchesSlug(entry.slug, currentSlug, simplifiedCurrent)) {
+      return entry.filePath ? slugifyFilePath(entry.filePath as FilePath) : entry.slug;
+    }
+  }
+  return currentSlug;
+}
+
+/**
+ * Folders in `trie` that hold `currentSlug` (directly or in a nested folder), so the explorer
+ * opens them even when folders start collapsed or the page has a `permalink` whose slug does not
+ * share its folder's path prefix (#52).
+ *
+ * Falls back to folder-path prefix matching on `fallbackSlug` only when `currentSlug` is absent
+ * from the tree (for example, a generated folder page or a page removed by `filterFn`).
+ */
+export function foldersContainingSlug(
+  trie: FileTrieNode,
+  currentSlug: string,
+  fallbackSlug: string = currentSlug,
+): Set<FileTrieNode> {
+  const open = new Set<FileTrieNode>();
+  if (!currentSlug) return open;
+
+  const simplifiedCurrent = simplifySlug(currentSlug as FullSlug);
+
+  const visit = (node: FileTrieNode): boolean => {
+    let contains = matchesSlug(node.data?.slug, currentSlug, simplifiedCurrent);
+    if (!node.isFolder) return contains;
+    for (const child of node.children) {
+      if (visit(child)) contains = true;
+    }
+    if (contains && node.slugSegments.length > 0) {
+      open.add(node);
+    }
+    return contains;
+  };
+
+  if (visit(trie)) return open;
+  if (!fallbackSlug) return open;
+
+  const simplifiedFallback = simplifySlug(fallbackSlug as FullSlug);
+  const markByPrefix = (node: FileTrieNode): void => {
+    if (!node.isFolder) return;
+    if (node.slugSegments.length > 0) {
+      const folderPath = simplifySlug(node.slug as FullSlug);
+      if (folderPath && folderPath !== "/" && simplifiedFallback.startsWith(folderPath)) {
+        open.add(node);
+      }
+    }
+    for (const child of node.children) {
+      markByPrefix(child);
+    }
+  };
+  markByPrefix(trie);
+  return open;
 }

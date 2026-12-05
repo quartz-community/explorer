@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.6
+
+### Patch Changes
+
+- daab61e: Prevent the mobile explorer drawer from flashing open and sliding out on page load by keeping `.explorer-content` hidden across the `checkVisibility()` layout check until `.collapsed` is applied.
+- 8ff0b1f: Open the folder holding the current page even when the page has a `permalink` whose slug does not share its folder's path prefix (#52).
+
 ## 1.2.5
 
 ### Patch Changes

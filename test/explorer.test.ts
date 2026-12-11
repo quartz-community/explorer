@@ -62,7 +62,10 @@ describe("Explorer Component", () => {
 });
 
 /** Render a component to its vnode tree, calling function components. */
-function render(component: ReturnType<typeof Explorer>): unknown {
+function render(
+  component: ReturnType<typeof Explorer>,
+  cfg: Record<string, unknown> = { locale: "en-US" },
+): unknown {
   const expand = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(expand);
     if (!node || typeof node !== "object") return node;
@@ -71,7 +74,7 @@ function render(component: ReturnType<typeof Explorer>): unknown {
       return expand((vnode.type as (p: unknown) => unknown)(vnode.props));
     return { ...vnode, props: { ...vnode.props, children: expand(vnode.props.children) } };
   };
-  return expand(component({ cfg: { locale: "en-US" }, fileData: {} } as never));
+  return expand(component({ cfg, fileData: {} } as never));
 }
 
 /** The props of the first element matching `test`. */
@@ -92,8 +95,8 @@ function find(
 }
 
 describe("Explorer options in the markup (read by the explorer script)", () => {
-  const root = (opts: Parameters<typeof Explorer>[0]) =>
-    find(render(Explorer(opts)), (props) => typeof props["data-data-fns"] === "string")!;
+  const root = (opts: Parameters<typeof Explorer>[0], cfg?: Record<string, unknown>) =>
+    find(render(Explorer(opts), cfg), (props) => typeof props["data-data-fns"] === "string")!;
 
   it("renders rootFolder and the sort rules", () => {
     const props = root({ rootFolder: "Notes", sort: ["date"] });
@@ -107,6 +110,19 @@ describe("Explorer options in the markup (read by the explorer script)", () => {
   it("leaves data-root-folder out without a rootFolder", () => {
     expect(root({})["data-root-folder"]).toBeUndefined();
     expect(root({ rootFolder: "" })["data-root-folder"]).toBeUndefined();
+  });
+
+  it("renders data-base-url-path when cfg.baseUrl has a path segment (#17)", () => {
+    expect(
+      root({}, { locale: "en-US", baseUrl: "example.com/some-prefix" })["data-base-url-path"],
+    ).toBe("/some-prefix");
+    expect(
+      root({}, { locale: "en-US", baseUrl: "example.com:8443/some-prefix/" })["data-base-url-path"],
+    ).toBe("/some-prefix");
+    expect(
+      root({}, { locale: "en-US", baseUrl: "example.com" })["data-base-url-path"],
+    ).toBeUndefined();
+    expect(root({}, { locale: "en-US" })["data-base-url-path"]).toBeUndefined();
   });
 
   it("renders folderDefaultState and useSavedState", () => {

@@ -9,6 +9,7 @@ import { i18n } from "../i18n";
 import style from "./styles/explorer.scss";
 // @ts-expect-error - Inline script loaded as text by esbuild plugin
 import script from "./scripts/explorer.inline.ts";
+import { basePathFromBaseUrl } from "./scripts/basePath";
 import { defaultSort, type SortOption } from "./scripts/sort";
 
 export type { SortKey, SortDirection, SortRule, SortOption } from "./scripts/sort";
@@ -69,6 +70,7 @@ export default ((userOpts?: Partial<ExplorerOptions>) => {
     const locale = cfg?.locale ?? "en-US";
 
     const title = opts.title ?? i18n(locale).components.explorer.title;
+    const baseUrlPath = basePathFromBaseUrl(cfg?.baseUrl);
 
     return (
       <div
@@ -77,6 +79,7 @@ export default ((userOpts?: Partial<ExplorerOptions>) => {
         data-collapsed={opts.folderDefaultState}
         data-savestate={opts.useSavedState}
         data-root-folder={opts.rootFolder || undefined}
+        data-base-url-path={baseUrlPath || undefined}
         data-data-fns={JSON.stringify({
           order: opts.order,
           sort: opts.sort,

@@ -1,5 +1,6 @@
 // @ts-nocheck - Required for inline scripts that run in browser context
 import { simplifySlug, resolveBasePath } from "@quartz-community/utils/path";
+import { resolveExplorerBasePath } from "./basePath";
 import { processTrie } from "./order";
 import { compileSort } from "./sort";
 import { findRootFolder } from "./root";
@@ -158,6 +159,7 @@ function renderTree(
   pathPrefix = "",
   templates,
   openFolders = new Set(),
+  basePath = "",
 ) {
   // each explorer has its own templates (several explorers may be on a page)
   const folderTemplate = templates?.folder;
@@ -185,7 +187,7 @@ function renderTree(
       const folderLink = document.createElement("a");
       folderLink.className = folderButton.className;
       const folderHref = simplifySlug(node.slug);
-      folderLink.href = resolveBasePath(folderHref || "");
+      folderLink.href = resolveBasePath(folderHref || "", basePath);
       if (folderTitle) {
         folderLink.appendChild(folderTitle);
       } else {
@@ -220,6 +222,7 @@ function renderTree(
           currentPath,
           templates,
           openFolders,
+          basePath,
         );
       }
     }
@@ -229,7 +232,7 @@ function renderTree(
     const clone = fileTemplate.content.cloneNode(true);
     const link = clone.querySelector("a");
     if (link) {
-      link.href = resolveBasePath(node.data.slug);
+      link.href = resolveBasePath(node.data.slug, basePath);
       const path = vaultPath(node.data);
       if (path) link.dataset.path = path;
       const linkText = link.querySelector(".nav-file-title-content") ?? link;
@@ -246,6 +249,10 @@ async function handleNavOrRender(e) {
   const thisGeneration = ++currentRenderGeneration;
   try {
     const currentSlug = eventSlug(e.detail?.url, document.body?.dataset?.slug);
+    const bodyBasePath = document.body?.dataset?.basepath;
+    const pathname = typeof window !== "undefined" ? window.location?.pathname : undefined;
+    const locationSlug =
+      currentSlug || (e.detail?.url === "/" ? "/" : document.body?.dataset?.slug);
     const allExplorers = document.querySelectorAll("div.explorer");
     // After an SPA navigation: where the explorers were on the previous page. A re-render of
     // the same page ("render") keeps them where they are.
@@ -299,6 +306,12 @@ async function handleNavOrRender(e) {
           const end = clearList(explorerUl);
 
           const openFolders = foldersContainingSlug(trie, currentSlug, built.fallbackSlug);
+          const basePath = resolveExplorerBasePath({
+            bodyBasePath,
+            configBasePath: explorer.dataset.baseUrlPath,
+            pathname,
+            currentSlug: locationSlug,
+          });
           const tree = document.createDocumentFragment();
           for (const child of trie.children) {
             renderTree(
@@ -310,6 +323,7 @@ async function handleNavOrRender(e) {
               "",
               templates,
               openFolders,
+              basePath,
             );
           }
           end.before(tree);

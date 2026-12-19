@@ -21,6 +21,7 @@ import {
   takeSavedScrollPositions,
 } from "./scroll";
 import { revealMobileExplorer, setToggleExpanded } from "./mobile";
+import { createListenerScope } from "./listeners";
 
 const defaultFilterFn = (node) => node.slugSegment !== "tags";
 
@@ -142,6 +143,10 @@ function indicatorHidden(folderContainer) {
 
 // Render generation to prevent race conditions
 let currentRenderGeneration = 0;
+
+// Track active listeners per explorer so in-place "render" events and overlapping
+// async renders replace prior listeners instead of stacking duplicates (#61).
+const listenerScope = createListenerScope();
 
 // Render the file tree
 function renderTree(
@@ -284,6 +289,9 @@ async function handleNavOrRender(e) {
       const built = await buildFileTrie(dataFns, explorer.dataset.rootFolder, currentSlug);
       const trie = built?.trie;
 
+      // Skip rendering and binding if this explorer was detached while awaiting fetchData.
+      if (explorer.isConnected === false) continue;
+
       // Check if another nav event started while we were fetching
       if (thisGeneration === currentRenderGeneration) {
         if (trie && trie.children && trie.children.length > 0) {
@@ -314,8 +322,13 @@ async function handleNavOrRender(e) {
       }
       // (a newer nav event started while fetching: it renders the tree instead)
 
-      // Always set up event listeners, regardless of render generation
-      const cleanupHandlers = [];
+      // Always set up event listeners, regardless of render generation.
+      // Abort previous listeners on this explorer first so in-place "render"
+      // events (without "prenav") and overlapping renders do not stack duplicates (#61).
+      const signal = listenerScope.reset(
+        explorer,
+        typeof window !== "undefined" ? window.addCleanup : undefined,
+      );
 
       const explorerButtons = explorer.getElementsByClassName("explorer-toggle");
       for (const button of explorerButtons) {
@@ -331,8 +344,7 @@ async function handleNavOrRender(e) {
             document.documentElement.classList.remove("mobile-no-scroll");
           }
         };
-        button.addEventListener("click", clickHandler);
-        cleanupHandlers.push(() => button.removeEventListener("click", clickHandler));
+        button.addEventListener("click", clickHandler, { signal });
       }
 
       const folderIcons = explorer.getElementsByClassName("folder-icon");
@@ -342,8 +354,7 @@ async function handleNavOrRender(e) {
           evt.preventDefault();
           toggleFolder(this.closest(".folder-container"));
         };
-        icon.addEventListener("click", iconClickHandler);
-        cleanupHandlers.push(() => icon.removeEventListener("click", iconClickHandler));
+        icon.addEventListener("click", iconClickHandler, { signal });
       }
 
       const folderButtons = explorer.getElementsByClassName("folder-button");
@@ -365,8 +376,7 @@ async function handleNavOrRender(e) {
             toggleFolder(folderContainer);
           }
         };
-        button.addEventListener("click", buttonClickHandler);
-        cleanupHandlers.push(() => button.removeEventListener("click", buttonClickHandler));
+        button.addEventListener("click", buttonClickHandler, { signal });
       }
 
       // In Obsidian the whole row toggles a folder. Here the row outside the title does;
@@ -382,12 +392,7 @@ async function handleNavOrRender(e) {
           evt.stopPropagation();
           toggleFolder(this);
         };
-        row.addEventListener("click", rowClickHandler);
-        cleanupHandlers.push(() => row.removeEventListener("click", rowClickHandler));
-      }
-
-      if (typeof window !== "undefined" && window.addCleanup) {
-        window.addCleanup(() => cleanupHandlers.forEach((fn) => fn()));
+        row.addEventListener("click", rowClickHandler, { signal });
       }
     }
 

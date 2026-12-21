@@ -20,7 +20,7 @@ import {
   scrollPositions,
   takeSavedScrollPositions,
 } from "./scroll";
-import { revealMobileExplorer, setToggleExpanded } from "./mobile";
+import { setupMobileExplorers, setToggleExpanded } from "./mobile";
 import { createListenerScope } from "./listeners";
 
 const defaultFilterFn = (node) => node.slugSegment !== "tags";
@@ -143,6 +143,7 @@ function indicatorHidden(folderContainer) {
 
 // Render generation to prevent race conditions
 let currentRenderGeneration = 0;
+let stopMobileSync;
 
 // Track active listeners per explorer so in-place "render" events and overlapping
 // async renders replace prior listeners instead of stacking duplicates (#61).
@@ -339,7 +340,9 @@ async function handleNavOrRender(e) {
           setToggleExpanded(nearestExplorer, !explorerCollapsed);
 
           if (!explorerCollapsed) {
-            document.documentElement.classList.add("mobile-no-scroll");
+            if (this.classList.contains("mobile-explorer")) {
+              document.documentElement.classList.add("mobile-no-scroll");
+            }
           } else {
             document.documentElement.classList.remove("mobile-no-scroll");
           }
@@ -396,8 +399,20 @@ async function handleNavOrRender(e) {
       }
     }
 
-    for (const explorer of document.getElementsByClassName("explorer")) {
-      revealMobileExplorer(explorer, document.documentElement);
+    if (thisGeneration === currentRenderGeneration) {
+      stopMobileSync?.();
+      const stop = setupMobileExplorers(
+        document.getElementsByClassName("explorer"),
+        document.documentElement,
+        typeof window !== "undefined" ? window : undefined,
+      );
+      stopMobileSync = stop;
+      if (typeof window !== "undefined" && window.addCleanup) {
+        window.addCleanup(() => {
+          stop();
+          if (stopMobileSync === stop) stopMobileSync = undefined;
+        });
+      }
     }
   } catch (err) {
     console.error("[Explorer] Fatal error in nav handler:", err);

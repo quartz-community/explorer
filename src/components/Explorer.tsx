@@ -32,6 +32,8 @@ export interface ExplorerOptions {
   folderDefaultState: "collapsed" | "open";
   folderClickBehavior: "collapse" | "link";
   useSavedState: boolean;
+  /** Show how many pages each folder (and the whole explorer) contains. Default `false`. */
+  showFileCount: boolean;
   /**
    * How to sort each folder's entries: rules applied in sequence, each breaking the ties of the
    * ones before it (default: folders first, then by title). Settable in YAML; see the README.
@@ -48,6 +50,7 @@ const defaultOptions: ExplorerOptions = {
   folderDefaultState: "collapsed",
   folderClickBehavior: "link",
   useSavedState: true,
+  showFileCount: false,
   mapFn: (node: FileTrieNode) => {
     return node;
   },
@@ -76,6 +79,7 @@ export default ((userOpts?: Partial<ExplorerOptions>) => {
         data-behavior={opts.folderClickBehavior}
         data-collapsed={opts.folderDefaultState}
         data-savestate={opts.useSavedState}
+        data-filecount={opts.showFileCount}
         data-root-folder={opts.rootFolder || undefined}
         data-data-fns={JSON.stringify({
           order: opts.order,
@@ -129,6 +133,7 @@ export default ((userOpts?: Partial<ExplorerOptions>) => {
           >
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
+          {opts.showFileCount && <span class="folder-counter"></span>}
         </button>
         <div id={id} class="explorer-content" role="group">
           {/* Obsidian's .nav-files-container is the scrolling list of tree items, not the panel
@@ -172,6 +177,7 @@ export default ((userOpts?: Partial<ExplorerOptions>) => {
                   <span class="folder-title tree-item-inner nav-folder-title-content"></span>
                 </button>
               </div>
+              {opts.showFileCount && <span class="folder-counter"></span>}
             </div>
             <div class="folder-outer">
               {/* Obsidian starts every children container with an empty spacer; themes

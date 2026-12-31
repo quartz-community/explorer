@@ -158,6 +158,7 @@ function renderTree(
   pathPrefix = "",
   templates,
   openFolders = new Set(),
+  showFileCount = false,
 ) {
   // each explorer has its own templates (several explorers may be on a page)
   const folderTemplate = templates?.folder;
@@ -195,6 +196,13 @@ function renderTree(
       folderButton = folderLink;
     }
 
+    if (showFileCount && folderContainer) {
+      const folderCounter = folderContainer.querySelector(".folder-counter");
+      if (folderCounter) {
+        folderCounter.textContent = node.fileCount > 0 ? String(node.fileCount) : "";
+      }
+    }
+
     // the remembered state, else `folderDefaultState`
     const isCollapsed = folderStartsCollapsed(
       folderState.states,
@@ -220,6 +228,7 @@ function renderTree(
           currentPath,
           templates,
           openFolders,
+          showFileCount,
         );
       }
     }
@@ -275,6 +284,7 @@ async function handleNavOrRender(e) {
       // Get data functions configuration
       const dataFns = explorer.dataset.dataFns;
       const folderBehavior = explorer.dataset.behavior || "collapse";
+      const showFileCount = explorer.dataset.filecount === "true";
       const { folderDefaultState, useSavedState } = folderStateOptions(explorer.dataset);
       const folderState = {
         states: readFolderStates(storedFolderStates, useSavedState),
@@ -310,9 +320,17 @@ async function handleNavOrRender(e) {
               "",
               templates,
               openFolders,
+              showFileCount,
             );
           }
           end.before(tree);
+
+          if (showFileCount) {
+            const titleCounter = explorer.querySelector(".title-button .folder-counter");
+            if (titleCounter) {
+              titleCounter.textContent = trie.fileCount > 0 ? String(trie.fileCount) : "";
+            }
+          }
         } else {
           console.warn("[Explorer] No trie or empty children");
         }

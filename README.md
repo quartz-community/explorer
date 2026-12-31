@@ -90,6 +90,9 @@ interface ExplorerOptions {
   /** Whether to persist folder state in localStorage (default: true) */
   useSavedState: boolean;
 
+  /** Show how many pages each folder, and the explorer as a whole, contains (default: false) */
+  showFileCount: boolean;
+
   /** Sort rules, applied in sequence as tie-breakers (default: folders first, then by title) */
   sort?: Array<SortKey | { by: SortKey; direction?: "asc" | "desc"; firstTagOnly?: boolean }>;
 

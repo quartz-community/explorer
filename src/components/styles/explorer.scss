@@ -96,12 +96,21 @@ button.desktop-explorer {
   color: var(--dark);
   display: flex;
   align-items: center;
+  width: 100%;
 }
 button.mobile-explorer h2,
 button.desktop-explorer h2 {
   font-size: 1rem;
   display: inline-block;
   margin: 0;
+}
+.explorer .folder-counter {
+  margin-left: auto;
+  padding-left: 0.5rem;
+  color: var(--gray);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.5rem;
 }
 
 .explorer-content {
@@ -154,6 +163,7 @@ button.desktop-explorer h2 {
   display: flex;
   align-items: center;
   user-select: none;
+  width: 100%;
   color: var(--secondary);
   font-family: var(--headerFont);
   font-size: 0.95rem;

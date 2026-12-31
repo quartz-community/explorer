@@ -94,7 +94,8 @@
     "defaultOptions": {
       "folderDefaultState": "collapsed",
       "folderClickBehavior": "link",
-      "useSavedState": true
+      "useSavedState": true,
+      "showFileCount": false
     },
     "components": {
       "Explorer": {
@@ -125,6 +126,9 @@
         ]
       },
       "useSavedState": {
+        "type": "boolean"
+      },
+      "showFileCount": {
         "type": "boolean"
       },
       "order": {

@@ -41,6 +41,14 @@ export class FileTrieNode {
     return nonIndexTitle || this.fileSegmentHint || this.slugSegment || "";
   }
 
+  /** Pages under this node. A folder counts its descendants; a page counts as 1. */
+  get fileCount(): number {
+    return this.children.reduce(
+      (count, child) => count + child.fileCount,
+      this.isFolder ? 0 : 1,
+    );
+  }
+
   set displayName(name: string) {
     this.displayNameOverride = name;
   }

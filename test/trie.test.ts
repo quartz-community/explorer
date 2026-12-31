@@ -38,6 +38,9 @@ describe("the explorer's file tree", () => {
     const daily = trie.children[0]!.children[0]!;
     expect(daily.slug).toBe("notes/daily-notes/index");
     expect(daily.slugSegment).toBe("daily-notes");
+    expect(trie.fileCount).toBe(3);
+    expect(trie.children[0]!.fileCount).toBe(2);
+    expect(daily.fileCount).toBe(1);
     expect(daily.children[0]!.slug).toBe("notes/daily-notes/2026-11-26");
   });
 
